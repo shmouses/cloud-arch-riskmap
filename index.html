@@ -326,7 +326,7 @@
       <h2>What are you reviewing?</h2>
       <input type="text" id="name" placeholder="Workload name, e.g. Clinical trial document search" value="${esc(S.name)}">
       <label class="choice small muted" style="margin-top:6px"><input type="checkbox" id="remember" ${remember ? 'checked' : ''}>
-        Remember my answers on this device <span class="muted">(off: each new tab starts fresh and answers clear when you close it; leave off on shared computers)</span></label>
+        <span>Remember my answers on this device <span class="muted">(off: each new tab starts fresh and answers clear when you close it; leave off on shared computers)</span></span></label>
       <h2>What kind of workload is it?</h2>
       <p class="muted small">Pick all that apply. Each choice adds one lens; tap again to remove it.${S.useCases.length ? ' <button class="linkbtn" data-clearuc>Clear all</button>' : ''}</p>
       ${sections.map(sec => `<div class="qid" style="margin:12px 0 6px">${esc(sec)}</div><div class="chips">${DATA.useCases.filter(u => u.section === sec).map(chipHtml).join('')}</div>`).join('')}
