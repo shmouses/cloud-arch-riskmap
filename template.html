@@ -216,7 +216,16 @@
     };
     try { return or(); } catch (e) { return false; }
   }
+  // Risk scores are cached and the cache is cleared whenever the page is rebuilt or an answer changes.
+  let RISK_CACHE = new Map();
+  const clearRiskCache = () => { RISK_CACHE = new Map(); };
   function riskOf(stem, q) {
+    const k = akey(stem, q);
+    let r = RISK_CACHE.get(k);
+    if (!r) { r = computeRisk(stem, q); RISK_CACHE.set(k, r); }
+    return r;
+  }
+  function computeRisk(stem, q) {
     const a = S.answers[akey(stem, q)];
     if (!a) return scopeReason(stem, q) ? 'OUT' : 'UNANSWERED';
     if (a.na) return 'NA';
@@ -238,6 +247,7 @@
   // ---------- render ----------
   const app = document.getElementById('app');
   function render() {
+    clearRiskCache();
     document.querySelectorAll('nav button').forEach(b => {
       b.classList.toggle('on', +b.dataset.step === S.step);
       b.disabled = +b.dataset.step > 1 && !S.lenses.length;
@@ -301,7 +311,7 @@
     const a = S.answers[akey(stem, q)] || { sel: [], na: false };
     const risk = riskOf(stem, q);
     if (risk === 'OUT') return `
-      <div class="card q compact">
+      <div class="card q compact" data-qk="${esc(akey(stem, q))}">
         <div class="qhead"><div><div class="qid">${esc(q.id)}</div><h3>${esc(q.t)}</h3></div><span class="badge OUT">Out of scope</span></div>
         <p class="small muted" style="margin:4px 0">Skipped because you said: ${esc(scopeReason(stem, q))}.
         <button class="linkbtn" data-override="${esc(akey(stem, q))}">Answer anyway</button></p>
@@ -312,7 +322,7 @@
         <div><label for="c_${esc(stem + q.id + c.id)}">${esc(c.t)}</label>${c.h && !isNone(c) ? `<button class="why" data-why>why?</button>
         <div class="guide" hidden>${esc(c.h)} ${c.u ? `<a href="${esc(c.u)}" target="_blank" rel="noopener">AWS guidance ↗</a>` : ''}</div>` : ''}</div></div>`).join('');
     return `
-      <div class="card q">
+      <div class="card q" data-qk="${esc(akey(stem, q))}">
         <div class="qhead"><div><div class="qid">${esc(q.id)}</div><h3>${esc(q.t)}</h3></div><span class="badge ${risk}">${RISK_LABEL[risk]}</span></div>
         ${q.d ? `<details><summary>About this question</summary><p class="small muted">${esc(q.d)}</p></details>` : ''}
         <p class="small muted" style="margin:8px 0 2px">Tick what you already do:</p>
@@ -359,10 +369,11 @@
         ${esc(shortName(st))} <span class="cnt">${d}/${t}</span><span class="mini"><span style="width:${t ? 100 * d / t : 0}%"></span></span></button>`;
     };
     const allOn = !(S.show || []).length;
+    const pcount = {}; allQuestions(vis).forEach(({ p }) => { const n = pname(p); pcount[n] = (pcount[n] || 0) + 1; });
     return `
       <div class="noprint">
-        <div class="row small muted" style="justify-content:space-between"><span>${esc(S.name || 'Untitled review')}</span><span>${doneAll} / ${totalAll} answered</span></div>
-        <div class="bar" style="margin:6px 0 14px"><div style="width:${totalAll ? (100 * doneAll / totalAll) : 0}%"></div></div>
+        <div class="row small muted" style="justify-content:space-between"><span>${esc(S.name || 'Untitled review')}</span><span id="progtxt">${doneAll} / ${totalAll} answered</span></div>
+        <div class="bar" style="margin:6px 0 14px"><div id="progbar" style="width:${totalAll ? (100 * doneAll / totalAll) : 0}%"></div></div>
         ${S.lenses.length > 1 ? `
         <div class="small muted" style="margin-bottom:6px">Lenses · tap to focus on one or more</div>
         <div class="chips"><button class="chip lchip ${allOn ? 'on' : ''}" data-showall>All <span class="cnt">${doneAll}/${totalAll}</span></button>${S.lenses.map(lensChip).join('')}</div>` : ''}
@@ -372,7 +383,7 @@
         ${f ? `<p class="small muted">${items.length} questions match "${esc(S.filter)}" in the lenses shown.</p>` : `
         <div class="chips" style="margin-top:10px">
           <button class="chip ${S.pillar === 'all' ? 'on' : ''}" data-pillar="all">All pillars</button>
-          ${names.map(n => `<button class="chip ${S.pillar === n ? 'on' : ''}" data-pillar="${esc(n)}">${esc(n)} · ${allQuestions(vis).filter(({ p }) => pname(p) === n).length}</button>`).join('')}
+          ${names.map(n => `<button class="chip ${S.pillar === n ? 'on' : ''}" data-pillar="${esc(n)}">${esc(n)} · ${pcount[n]}</button>`).join('')}
         </div>`}
         <label class="choice small muted" style="margin-top:6px"><input type="checkbox" id="onlyOpen" ${S.onlyOpen ? 'checked' : ''}> Show only unanswered</label>
       </div>
@@ -552,8 +563,8 @@
   }
 
   const planOf = (k, risk) => Object.assign({ when: risk === 'HIGH_RISK' ? 'now' : 'next', owner: '', effort: '' }, S.plan[k] || {});
-  function gaps() {
-    const tags = compoundTags(compound());
+  function gaps(cmp) {
+    const tags = compoundTags(cmp || compound());
     return allQuestions(S.lenses).map(x => Object.assign(x, { k: akey(x.stem, x.q), risk: riskOf(x.stem, x.q) }))
       .filter(x => x.risk === 'HIGH_RISK' || x.risk === 'MEDIUM_RISK')
       .map(x => {
@@ -676,7 +687,7 @@
         <table><tr><th>Pillar</th><th class="n">High</th><th class="n">Med</th><th class="n">OK</th><th class="n">Open</th></tr>
         ${L[stem].pillars.map(p => { const x = tally(p.q.map(q => ({ stem, q }))); return `<tr><td>${esc(p.name)}${segBar(x, shortName(stem) + ' · ' + p.name, true)}</td><td class="n">${x.HIGH_RISK || ''}</td><td class="n">${x.MEDIUM_RISK || ''}</td><td class="n">${x.NO_RISK || ''}</td><td class="n muted">${x.UNANSWERED || ''}</td></tr>`; }).join('')}
         </table></div>`).join('');
-    const g = gaps();
+    const g = gaps(cmp);
     const item = x => `<div class="card"><div class="qhead"><div><div class="qid">${esc(L[x.stem].name)} · ${esc(x.p.name)} · ${esc(x.q.id)}</div><b>${esc(x.q.t)}</b></div><span class="badge ${x.risk}">${RISK_LABEL[x.risk]}</span></div>
         <ul class="plan small">${x.missing.map(c => `<li>${c.u ? `<a href="${esc(c.u)}" target="_blank" rel="noopener">${esc(c.t)}</a>` : esc(c.t)}</li>`).join('')}</ul>
         ${x.cmp.length ? `<div class="tagline">${x.cmp.map(c => `<span>Compound: ${esc(c)}</span>`).join('')}</div>` : ''}
@@ -761,7 +772,8 @@
     } else if (el.dataset.scope) {
       S.scope[el.dataset.scope] = el.dataset.v; if (!el.dataset.v) delete S.scope[el.dataset.scope]; rerenderKeepScroll();
     } else if (el.dataset.override) {
-      S.override[el.dataset.override] = true; rerenderKeepScroll();
+      S.override[el.dataset.override] = true;
+      const [ost, oq] = el.dataset.override.split('|'); updateCard(ost, oq);
     } else if (el.id === 'mdOut') {
       download('-roadmap.md', roadmapMarkdown(), 'text/markdown');
     } else if (el.id === 'csvOut') {
@@ -789,11 +801,11 @@
       if (el.checked) a.sel = none ? [cid] : a.sel.filter(x => !x.endsWith('_no') && !x.endsWith('__none')).concat(cid);
       else a.sel = a.sel.filter(x => x !== cid);
       if (a.sel.length || a.na) S.answers[k] = a; else delete S.answers[k];
-      rerenderKeepScroll();
+      updateCard(stem, qid, el.id);
     } else if (el.hasAttribute('data-na')) {
       const k = el.dataset.stem + '|' + el.dataset.q;
       if (el.checked) S.answers[k] = { sel: [], na: true }; else delete S.answers[k];
-      rerenderKeepScroll();
+      updateCard(el.dataset.stem, el.dataset.q);
     } else if (el.dataset.plan && el.tagName === 'SELECT') {
       const k = el.dataset.plan, x = QINDEX[k];
       S.plan[k] = Object.assign(planOf(k, riskOf(x.stem, x.q)), { [el.dataset.f]: el.value }); rerenderKeepScroll();
@@ -840,6 +852,28 @@
   app.addEventListener('focusin', e => { const el = e.target.closest('[data-tipv]'); if (el) showTip(el); });
   app.addEventListener('focusout', hideTip);
   window.addEventListener('scroll', hideTip, { passive: true });
+  // Answering one question redraws only that card and the progress counts, not the whole page.
+  function updateProgress() {
+    const [d, t] = progressOf(S.lenses);
+    const txt = document.getElementById('progtxt'), bar = document.getElementById('progbar');
+    if (txt) txt.textContent = `${d} / ${t} answered`;
+    if (bar) bar.style.width = (t ? 100 * d / t : 0) + '%';
+    const all = app.querySelector('[data-showall] .cnt'); if (all) all.textContent = `${d}/${t}`;
+    app.querySelectorAll('[data-showlens]').forEach(chip => {
+      const [ld, lt] = progressOf([chip.dataset.showlens]);
+      chip.querySelector('.cnt').textContent = `${ld}/${lt}`;
+      chip.querySelector('.mini span').style.width = (lt ? 100 * ld / lt : 0) + '%';
+    });
+  }
+  function updateCard(stem, qid, focusId) {
+    clearRiskCache();
+    const card = app.querySelector(`[data-qk="${CSS.escape(stem + '|' + qid)}"]`);
+    const q = QID[qid];
+    if (S.onlyOpen || !card || !q) { rerenderKeepScroll(); return; }
+    card.outerHTML = questionCard(stem, q.q);
+    updateProgress(); save();
+    if (focusId) { const f = document.getElementById(focusId); if (f) f.focus({ preventScroll: true }); }
+  }
   function rerenderKeepScroll() { const y = window.scrollY; render(); window.scrollTo(0, y); }
 
   render();
