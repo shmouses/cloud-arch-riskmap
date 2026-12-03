@@ -181,11 +181,15 @@
   const fresh = () => ({ step: 1, name: '', useCases: [], lenses: [], answers: {}, cur: null, pillar: 'all', filter: '', onlyOpen: false,
                          scope: {}, override: {}, plan: {}, snapshots: [], compare: null, show: null, group: 'pillar' });
   let S = fresh();
-  // Answers live only in this browser. "Remember" on: kept on this device (localStorage).
-  // "Remember" off: kept only until the tab is closed (sessionStorage), for shared computers.
+  // Answers live only in this browser. Default: each tab or window starts fresh and keeps its
+  // answers until it is closed (sessionStorage). Opt in to "remember" to keep them on this
+  // device across tabs and visits (localStorage).
   const PREF_KEY = 'cloud-arch-riskmap-remember';
-  let remember = true;
-  try { remember = localStorage.getItem(PREF_KEY) !== '0'; } catch (e) {}
+  let remember = false;
+  try {
+    remember = localStorage.getItem(PREF_KEY) === '1';
+    if (!remember) { localStorage.removeItem(KEY); localStorage.removeItem(OLD_KEY); } // clear copies kept by earlier versions
+  } catch (e) {}
   const store = () => (remember ? localStorage : sessionStorage);
   let restoredAt = null;
   try {
@@ -314,15 +318,15 @@
       ${scopes.length ? `<p class="muted small">Optional. These follow the lenses you picked. Each "No" skips only the questions listed under it, and you can still answer any of them later. "Not sure" skips nothing.</p>` : ''}
       ${byLens.map(([stem, list]) => `<div class="card"><div class="qid">${esc(L[stem].name)}</div>${list.map(scopeRow).join('')}</div>`).join('')}` : '';
     return `
-      ${restoredAt !== null ? `<div class="note" style="margin-top:0;border-style:solid">You're continuing a review saved in this browser${restoredAt ? ' on ' + esc(new Date(restoredAt).toLocaleString()) : ''}.
-        Only this browser on this device can see it. <button class="linkbtn" data-startnew>Start a new review</button></div>` : ''}
+      ${restoredAt !== null ? `<div class="note" style="margin-top:0;border-style:solid">You're continuing a review saved ${remember ? 'in this browser' : 'in this tab'}${restoredAt ? ' on ' + esc(new Date(restoredAt).toLocaleString()) : ''}.
+        ${remember ? 'Every tab of this browser on this device can see it.' : 'It clears when you close this tab.'} <button class="linkbtn" data-startnew>Start a new review</button></div>` : ''}
       <div class="note" style="margin-top:0"><b>What this is:</b> a free, unofficial self-assessment using AWS Well-Architected lens questions, scored with AWS's own risk rules.
         <b>What it isn't:</b> an AWS product or a compliance, GxP or regulatory assessment.
         <details style="margin-top:6px"><summary>Full scope and limits</summary>${scopeText()}</details></div>
       <h2>What are you reviewing?</h2>
       <input type="text" id="name" placeholder="Workload name, e.g. Clinical trial document search" value="${esc(S.name)}">
       <label class="choice small muted" style="margin-top:6px"><input type="checkbox" id="remember" ${remember ? 'checked' : ''}>
-        Remember my answers on this device <span class="muted">(turn off on shared computers: answers then clear when you close the tab)</span></label>
+        Remember my answers on this device <span class="muted">(off: each new tab starts fresh and answers clear when you close it; leave off on shared computers)</span></label>
       <h2>What kind of workload is it?</h2>
       <p class="muted small">Pick all that apply. Each choice adds one lens; tap again to remove it.${S.useCases.length ? ' <button class="linkbtn" data-clearuc>Clear all</button>' : ''}</p>
       ${sections.map(sec => `<div class="qid" style="margin:12px 0 6px">${esc(sec)}</div><div class="chips">${DATA.useCases.filter(u => u.section === sec).map(chipHtml).join('')}</div>`).join('')}
@@ -578,7 +582,7 @@
         <li>It is not a compliance, GxP, privacy, security or regulatory assessment, and its output is not validation evidence.</li>
         <li>It does not inspect your systems or documents. Results reflect only your answers.</li>
         <li>It does not use AI and sends nothing anywhere. Answers stay in this browser on this device, so other visitors never see them.
-          Anyone using the same browser profile can, so on a shared computer turn off "Remember my answers on this device" or use "Start a new review".</li>
+          By default each new tab starts fresh. If you turn on "Remember my answers on this device", every tab of that browser profile can see them, so leave it off on shared computers.</li>
       </ul>
       <p class="small"><b>About compound risks</b></p>
       <ul class="small">
