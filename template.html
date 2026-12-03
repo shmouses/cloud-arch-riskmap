@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud Arch Riskmap: a quick risk check for AWS Well-Architected lenses</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e3e2dd;
+    --accent: #2f5d8a; --accent-soft: #e6eef6;
+    --high: #b3261e; --high-soft: #fbe9e7; --med: #9a6400; --med-soft: #fdf1dc;
+    --ok: #2e6b3a; --ok-soft: #e5f2e7; --na: #6b6b66; --na-soft: #efefec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --card: #1f1f1d; --ink: #ecebe6; --muted: #a09f99; --line: #34332f;
+      --accent: #8db7e0; --accent-soft: #23303d;
+      --high: #f2a49c; --high-soft: #3a2220; --med: #f0c674; --med-soft: #3a3020;
+      --ok: #9fd3a8; --ok-soft: #20322a; --na: #a09f99; --na-soft: #2a2a27;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 16px; }
+  .top { display: flex; align-items: center; gap: 12px; padding: 12px 0 8px; }
+  .brand { font-weight: 700; font-size: 17px; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; }
+  nav { display: flex; gap: 4px; padding-bottom: 10px; }
+  nav button { flex: 1; border: 1px solid var(--line); background: var(--card); color: var(--muted);
+               padding: 8px; border-radius: 8px; font: inherit; font-size: 14px; cursor: pointer; }
+  nav button.on { color: var(--ink); border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  main { padding: 18px 0 60px; }
+  h2 { font-size: 18px; margin: 22px 0 8px; }
+  h2:first-child { margin-top: 0; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  input[type=text], select { width: 100%; font: inherit; padding: 9px 11px; border: 1px solid var(--line);
+                             border-radius: 8px; background: var(--card); color: var(--ink); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 99px;
+          padding: 6px 12px; font: inherit; font-size: 14px; cursor: pointer; }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: var(--card); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 10px 0; }
+  .lensrow { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); }
+  .lensrow:first-child { border-top: 0; }
+  .lensrow input { margin-top: 4px; }
+  .btn { font: inherit; border: 1px solid var(--accent); background: var(--accent); color: var(--card);
+         padding: 9px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+  .btn.ghost { background: transparent; color: var(--accent); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .grow { flex: 1; min-width: 180px; }
+  .bar { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--accent); }
+  .q h3 { font-size: 15.5px; margin: 2px 0 4px; }
+  .qid { font-size: 11.5px; color: var(--muted); letter-spacing: .02em; }
+  .qhead { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+  .badge { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 99px; white-space: nowrap; }
+  .HIGH_RISK { color: var(--high); background: var(--high-soft); }
+  .MEDIUM_RISK { color: var(--med); background: var(--med-soft); }
+  .NO_RISK { color: var(--ok); background: var(--ok-soft); }
+  .NA, .UNANSWERED { color: var(--na); background: var(--na-soft); }
+  .choice { display: flex; gap: 10px; padding: 6px 0; align-items: flex-start; }
+  .choice input { margin-top: 4px; flex: none; }
+  .choice label { cursor: pointer; }
+  .why { font-size: 12.5px; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; margin-left: 6px; }
+  .guide { font-size: 13px; color: var(--muted); margin: 4px 0 2px 0; padding: 8px 10px; background: var(--bg); border-radius: 8px; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  .tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  .tile { border-radius: 10px; padding: 10px; text-align: center; }
+  .tile b { display: block; font-size: 22px; }
+  .tile span { font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 4px; border-top: 1px solid var(--line); }
+  th { font-weight: 600; color: var(--muted); font-size: 12.5px; }
+  td.n { text-align: right; width: 54px; }
+  .plan li { margin: 4px 0; }
+  .OUT { color: var(--na); background: var(--na-soft); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: none; }
+  .seg button { font: inherit; font-size: 13px; border: 0; background: var(--card); color: var(--muted); padding: 5px 10px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--accent); color: var(--card); }
+  .scope { display: flex; gap: 10px; justify-content: space-between; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .scope:first-of-type { border-top: 0; }
+  .ctl { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .ctl select, .ctl input { width: auto; padding: 5px 8px; font-size: 13px; }
+  .ctl input { flex: 1; min-width: 120px; }
+  .up { color: var(--ok); } .down { color: var(--high); }
+  .q.compact h3 { font-size: 14px; color: var(--muted); }
+  .cmp-high { color: var(--high); background: var(--high-soft); }
+  .cmp-elevated { color: var(--med); background: var(--med-soft); }
+  .cmp-possible { color: var(--accent); background: var(--accent-soft); }
+  .note { font-size: 13px; color: var(--muted); background: var(--card); border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+  .tagline { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .tagline span { font-size: 11.5px; border-radius: 99px; padding: 1px 8px; background: var(--accent-soft); color: var(--accent); }
+  .lchip { display: inline-flex; align-items: center; gap: 6px; position: relative; padding-bottom: 8px; }
+  .lchip .cnt { font-size: 12px; opacity: .75; }
+  .lchip .mini { position: absolute; left: 12px; right: 12px; bottom: 3px; height: 3px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .lchip .mini span { display: block; height: 100%; background: var(--ok); }
+  .lchip.on .mini { background: rgba(255,255,255,.35); }
+  .lchip.on .mini span { background: var(--card); }
+  /* risk-level (status) colours for charts; validated: CVD dE 8.9, numbers or glyphs always beside */
+  :root { --st-high: #dc3c3d; --st-med: #fbb315; --st-ok: #0aac23; --st-na: #9c9c9c; --st-open: #e7e7e7; }
+  @media (prefers-color-scheme: dark) { :root { --st-na: #6b6b6b; --st-open: #303030; } }
+  .segbar { display: flex; gap: 2px; align-items: center; width: 100%; }
+  .segbar .hit { padding: 6px 0; min-width: 2px; cursor: default; }
+  .segbar .fill { display: block; height: 8px; }
+  .segbar.dense .hit { padding: 4px 0; } .segbar.dense .fill { height: 4px; }
+  .segbar .hit:first-child .fill { border-radius: 99px 0 0 99px; }
+  .segbar .hit:last-child .fill { border-radius: 0 99px 99px 0; }
+  .segbar .hit:only-child .fill { border-radius: 99px; }
+  .segbar .hit:hover .fill, .segbar .hit:focus .fill { filter: brightness(1.12); }
+  .f-HIGH_RISK { background: var(--st-high); } .f-MEDIUM_RISK { background: var(--st-med); } .f-NO_RISK { background: var(--st-ok); }
+  .f-NA { background: var(--st-na); } .f-UNANSWERED { background: var(--st-open); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); margin: 6px 0 4px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { display: inline-block; width: 12px; height: 8px; border-radius: 2px; }
+  .legend b { font-weight: 600; color: var(--ink); min-width: 12px; text-align: center; font-size: 12px; }
+  .lensbar { padding: 8px 0; border-top: 1px solid var(--line); }
+  .lensbar:first-of-type { border-top: 0; }
+  .lensbar .top { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; flex-wrap: wrap; }
+  .lensbar .fig { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  td .segbar { margin-top: 2px; }
+  .matrix-wrap { overflow-x: auto; margin: 8px 0; }
+  .matrix { display: grid; gap: 2px; align-items: stretch; font-size: 12.5px; min-width: 100%; }
+  .matrix .mh { color: var(--muted); font-size: 11.5px; text-align: center; padding: 4px 2px; line-height: 1.2; align-self: end; }
+  .matrix .rh { padding: 6px 6px 6px 0; line-height: 1.25; display: flex; flex-direction: column; justify-content: center; }
+  .matrix .rh small { font-size: 11px; font-weight: 600; }
+  .matrix .rh small.flag { color: var(--high); } .matrix .rh small.poss { color: var(--accent); }
+  .cell { min-height: 34px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; cursor: default; }
+  .cell:hover, .cell:focus { outline: 2px solid var(--ink); outline-offset: -2px; }
+  .c-high { background: var(--st-high); color: #fff; } .c-med { background: var(--st-med); color: #0b0b0b; }
+  .c-ok { background: var(--st-ok); color: #fff; } .c-open { background: var(--st-open); color: var(--muted); } .c-none { color: var(--muted); font-weight: 400; }
+  #tip { position: fixed; z-index: 50; pointer-events: none; background: var(--card); color: var(--ink); border: 1px solid var(--line);
+         border-radius: 8px; padding: 6px 9px; font-size: 12.5px; box-shadow: 0 4px 14px rgba(0,0,0,.18); max-width: 260px; display: none; }
+  #tip strong { display: block; font-size: 13.5px; } #tip span { color: var(--muted); }
+  @media print { .segbar .fill, .cell, .legend i { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  .linkbtn { font: inherit; font-size: 13px; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; }
+  footer { font-size: 12px; color: var(--muted); padding: 24px 0; border-top: 1px solid var(--line); }
+  @media (max-width: 560px) { .tiles { grid-template-columns: repeat(3, 1fr); } }
+  @media print {
+    header, .noprint, footer { display: none !important; }
+    body { background: #fff; color: #000; }
+    .card { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top"><span class="brand">Cloud Arch Riskmap</span><span class="tag">unofficial · runs in your browser</span></div>
+    <nav>
+      <button data-step="1">1 · Choose</button>
+      <button data-step="2">2 · Review</button>
+      <button data-step="3">3 · Report</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap" id="app"></main>
+<div id="tip" role="tooltip"></div>
+<div class="wrap"><footer>
+  Cloud Arch Riskmap is unofficial and not an AWS product. Lens questions and risk rules come from
+  <a href="https://github.com/aws-samples/sample-well-architected-custom-lens" target="_blank" rel="noopener">aws-samples/sample-well-architected-custom-lens</a>
+  (MIT No Attribution). Scoping questions, themes and compound risk rules are written for Cloud Arch Riskmap and are not AWS content.
+  Results are a self-assessment based only on your answers, not a compliance, GxP or regulatory assessment, and not validation evidence.
+  Answers stay in this browser and are never uploaded.
+</footer></div>
+
+<script id="lens-data" type="application/json">/*__LENS_DATA__*/</script>
+<script>
+(() => {
+  const DATA = JSON.parse(document.getElementById('lens-data').textContent);
+  const L = DATA.lenses;
+  const KEY = 'cloud-arch-riskmap-v1';
+  const OLD_KEY = 'lenslite-v1'; // earlier name; read once so existing reviews carry over
+
+  // ---------- state (kept in this browser only) ----------
+  const fresh = () => ({ step: 1, name: '', useCases: [], lenses: [], answers: {}, cur: null, pillar: 'all', filter: '', onlyOpen: false,
+                         scope: {}, override: {}, plan: {}, snapshots: [], compare: null, show: null, group: 'pillar' });
+  let S = fresh();
+  try { const saved = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY)); if (saved) S = Object.assign(fresh(), saved); } catch (e) {}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+
+  // ---------- helpers ----------
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const qCount = stem => L[stem].pillars.reduce((n, p) => n + p.q.length, 0);
+  const akey = (stem, q) => stem + '|' + q.id;
+  const isNone = c => /_no$/.test(c.id);
+  const choicesOf = q => q.c.some(isNone) ? q.c : q.c.concat([{ id: q.id + '__none', t: 'None of these', h: '', u: '' }]);
+  const RISK_LABEL = { HIGH_RISK: 'High risk', MEDIUM_RISK: 'Medium risk', NO_RISK: 'No risk', NA: 'N/A', OUT: 'Out of scope', UNANSWERED: 'Not answered' };
+  const RANK = { HIGH_RISK: 2, MEDIUM_RISK: 1, NO_RISK: 0, NA: 0, OUT: 0 };
+  const WHEN = [['now', 'Now'], ['next', 'Next'], ['later', 'Later']];
+
+  // Scoping: a "No" answer marks hand-picked questions as out of scope, unless the user chose to answer anyway.
+  function scopeReason(stem, q) {
+    if (S.override[akey(stem, q)]) return null;
+    const hit = (DATA.scopes || []).filter(sc => S.scope[sc.id] === 'no' && sc.ids.includes(q.id));
+    return hit.length ? hit.map(sc => sc.reason).join('; ') : null;
+  }
+
+  // Risk rules: boolean expressions over choice ids, first true rule wins (AWS custom lens spec).
+  function evalCond(expr, sel) {
+    if (expr.trim() === 'default') return true;
+    const t = expr.match(/&&|\|\||!|\(|\)|[A-Za-z0-9_.\-]+/g) || [];
+    let i = 0;
+    const or = () => { let v = and(); while (t[i] === '||') { i++; const r = and(); v = v || r; } return v; };
+    const and = () => { let v = not(); while (t[i] === '&&') { i++; const r = not(); v = v && r; } return v; };
+    const not = () => {
+      const k = t[i++];
+      if (k === '!') return !not();
+      if (k === '(') { const v = or(); i++; return v; }
+      return sel.has(k);
+    };
+    try { return or(); } catch (e) { return false; }
+  }
+  function riskOf(stem, q) {
+    const a = S.answers[akey(stem, q)];
+    if (!a) return scopeReason(stem, q) ? 'OUT' : 'UNANSWERED';
+    if (a.na) return 'NA';
+    const sel = new Set(a.sel);
+    for (const [cond, risk] of q.r) if (evalCond(cond, sel)) return risk;
+    return 'MEDIUM_RISK';
+  }
+  function allQuestions(stems) {
+    const out = [];
+    for (const stem of stems) for (const p of L[stem].pillars) for (const q of p.q) out.push({ stem, p, q });
+    return out;
+  }
+  function tally(items) {
+    const t = { HIGH_RISK: 0, MEDIUM_RISK: 0, NO_RISK: 0, NA: 0, OUT: 0, UNANSWERED: 0 };
+    items.forEach(({ stem, q }) => t[riskOf(stem, q)]++);
+    return t;
+  }
+
+  // ---------- render ----------
+  const app = document.getElementById('app');
+  function render() {
+    document.querySelectorAll('nav button').forEach(b => {
+      b.classList.toggle('on', +b.dataset.step === S.step);
+      b.disabled = +b.dataset.step > 1 && !S.lenses.length;
+    });
+    app.innerHTML = S.step === 1 ? viewChoose() : S.step === 2 ? viewReview() : viewReport();
+    save();
+  }
+
+  function viewChoose() {
+    const total = S.lenses.reduce((n, st) => n + qCount(st), 0);
+    const chosen = S.useCases.map(l => UCX[l]).filter(Boolean);
+    const sections = [...new Set(DATA.useCases.map(u => u.section))];
+    const chipHtml = u => `<button class="chip ${S.useCases.includes(u.label) ? 'on' : ''}" data-uc="${esc(u.label)}">${esc(u.label)}</button>`;
+    const lensRow = stem => {
+      const from = chosen.filter(u => u.lens === stem).map(u => u.label);
+      return `<div class="lensrow"><span class="grow"><b>${esc(L[stem].name)}</b> <span class="muted small">· ${qCount(stem)} questions</span>
+        <br><span class="muted small">${esc(L[stem].description).slice(0, 150)}${L[stem].description.length > 150 ? '…' : ''}</span>
+        <br><span class="small" style="color:var(--accent)">From: ${from.map(esc).join(', ')}</span></span>
+        <button class="linkbtn" data-rmlens="${stem}" aria-label="Remove ${esc(L[stem].name)}">Remove</button></div>`;
+    };
+    // Scoping answered by a workload chip (e.g. GxP) is not asked again.
+    const byChip = {};
+    chosen.forEach(u => Object.entries(u.scope || {}).forEach(([k, v]) => { byChip[k] = { label: u.label, v }; }));
+    // Scoping questions follow the lenses picked above: a question shows when any of its listed questions is in the review.
+    const inReview = id => QID[id] && S.lenses.includes(QID[id].stem);
+    const scopes = (DATA.scopes || []).filter(sc => sc.ids.some(inReview) && !byChip[sc.id]);
+    const chipAnswered = (DATA.scopes || []).filter(sc => sc.ids.some(inReview) && byChip[sc.id]);
+    const outCount = allQuestions(S.lenses).filter(({ stem, q }) => riskOf(stem, q) === 'OUT').length;
+    const scopeRow = sc => { const ids = sc.ids.filter(inReview); return `
+        <div class="scope"><div class="grow"><div>${esc(sc.ask)}</div>
+          <details><summary>"No" skips ${ids.length} question${ids.length > 1 ? 's' : ''}</summary>
+          <ul class="small muted">${ids.map(id => `<li>${esc(id)}: ${esc(QID[id].q.t)}</li>`).join('')}</ul></details></div>
+          <div class="seg">${[['yes', 'Yes'], ['no', 'No'], ['', 'Not sure']].map(([v, l]) =>
+            `<button data-scope="${sc.id}" data-v="${v}" class="${(S.scope[sc.id] || '') === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+        </div>`; };
+    const byLens = S.lenses.map(stem => [stem, scopes.filter(sc => sc.ids.filter(inReview).map(id => QID[id].stem)[0] === stem)]).filter(([, list]) => list.length);
+    const chipNote = chipAnswered.length ? `<p class="small muted">Already answered by your workload choice: ${chipAnswered.map(sc =>
+      `${esc(sc.ask)} <b>${byChip[sc.id].v === 'yes' ? 'Yes' : 'No'}</b>`).join('; ')}${chipAnswered.some(sc => byChip[sc.id].v === 'no') ? ` (skips ${chipAnswered.filter(sc => byChip[sc.id].v === 'no').reduce((n, sc) => n + sc.ids.filter(inReview).length, 0)} question(s) and turns off rules that only apply to that case)` : ''}.</p>` : '';
+    const scopeCard = scopes.length || chipNote ? `
+      <h2>Quick scoping</h2>
+      ${chipNote}
+      ${scopes.length ? `<p class="muted small">Optional. These follow the lenses you picked. Each "No" skips only the questions listed under it, and you can still answer any of them later. "Not sure" skips nothing.</p>` : ''}
+      ${byLens.map(([stem, list]) => `<div class="card"><div class="qid">${esc(L[stem].name)}</div>${list.map(scopeRow).join('')}</div>`).join('')}` : '';
+    return `
+      <div class="note" style="margin-top:0"><b>What this is:</b> a free, unofficial self-assessment using AWS Well-Architected lens questions, scored with AWS's own risk rules.
+        <b>What it isn't:</b> an AWS product or a compliance, GxP or regulatory assessment.
+        <details style="margin-top:6px"><summary>Full scope and limits</summary>${scopeText()}</details></div>
+      <h2>What are you reviewing?</h2>
+      <input type="text" id="name" placeholder="Workload name, e.g. Clinical trial document search" value="${esc(S.name)}">
+      <h2>What kind of workload is it?</h2>
+      <p class="muted small">Pick all that apply. Each choice adds one lens; tap again to remove it.${S.useCases.length ? ' <button class="linkbtn" data-clearuc>Clear all</button>' : ''}</p>
+      ${sections.map(sec => `<div class="qid" style="margin:12px 0 6px">${esc(sec)}</div><div class="chips">${DATA.useCases.filter(u => u.section === sec).map(chipHtml).join('')}</div>`).join('')}
+      <h2>Lenses in this review <span class="muted small">· ${S.lenses.length}</span></h2>
+      <div class="card">${S.lenses.map(lensRow).join('') || '<p class="muted small" style="margin:4px 0">Pick at least one workload type above.</p>'}</div>
+      ${scopeCard}
+      <p class="row" style="margin-top:18px"><button class="btn" id="start" ${S.lenses.length ? '' : 'disabled'}>Start review →</button>
+      <span class="muted small">${S.lenses.length} lens${S.lenses.length === 1 ? '' : 'es'} · ${total - outCount} questions${outCount ? ` (${outCount} skipped by scoping)` : ''}</span></p>`;
+  }
+
+  function questionCard(stem, q) {
+    const a = S.answers[akey(stem, q)] || { sel: [], na: false };
+    const risk = riskOf(stem, q);
+    if (risk === 'OUT') return `
+      <div class="card q compact">
+        <div class="qhead"><div><div class="qid">${esc(q.id)}</div><h3>${esc(q.t)}</h3></div><span class="badge OUT">Out of scope</span></div>
+        <p class="small muted" style="margin:4px 0">Skipped because you said: ${esc(scopeReason(stem, q))}.
+        <button class="linkbtn" data-override="${esc(akey(stem, q))}">Answer anyway</button></p>
+      </div>`;
+    const ch = choicesOf(q).map(c => `
+      <div class="choice"><input type="checkbox" id="c_${esc(stem + q.id + c.id)}" data-stem="${stem}" data-q="${q.id}" data-c="${esc(c.id)}"
+        ${a.sel.includes(c.id) ? 'checked' : ''} ${a.na ? 'disabled' : ''}>
+        <div><label for="c_${esc(stem + q.id + c.id)}">${esc(c.t)}</label>${c.h && !isNone(c) ? `<button class="why" data-why>why?</button>
+        <div class="guide" hidden>${esc(c.h)} ${c.u ? `<a href="${esc(c.u)}" target="_blank" rel="noopener">AWS guidance ↗</a>` : ''}</div>` : ''}</div></div>`).join('');
+    return `
+      <div class="card q">
+        <div class="qhead"><div><div class="qid">${esc(q.id)}</div><h3>${esc(q.t)}</h3></div><span class="badge ${risk}">${RISK_LABEL[risk]}</span></div>
+        ${q.d ? `<details><summary>About this question</summary><p class="small muted">${esc(q.d)}</p></details>` : ''}
+        <p class="small muted" style="margin:8px 0 2px">Tick what you already do:</p>
+        ${ch}
+        <label class="choice small muted"><input type="checkbox" data-na data-stem="${stem}" data-q="${q.id}" ${a.na ? 'checked' : ''}> This question doesn't apply to this workload</label>
+      </div>`;
+  }
+
+  // Pillar names differ slightly between lenses ("Security Pillar"); normalise for cross-lens views.
+  const pname = p => p.name.replace(/\s+pillar$/i, '').trim();
+  const pillarNames = stems => { const seen = []; stems.forEach(st => L[st].pillars.forEach(p => { if (!seen.includes(pname(p))) seen.push(pname(p)); })); return seen; };
+
+  // Lenses shown on the review page. null = all lenses in the review.
+  const visibleLenses = () => { const v = (S.show || []).filter(st => S.lenses.includes(st)); return v.length ? v : S.lenses.slice(); };
+  const progressOf = stems => { const qs = allQuestions(stems); return [qs.filter(({ stem, q }) => riskOf(stem, q) !== 'UNANSWERED').length, qs.length]; };
+
+  function viewReview() {
+    const vis = visibleLenses();
+    const multi = vis.length > 1;
+    const group = multi ? (S.group || 'pillar') : 'pillar';
+    const names = pillarNames(vis);
+    if (S.pillar !== 'all' && !names.includes(S.pillar)) S.pillar = 'all';
+    const f = S.filter.trim().toLowerCase();
+    let items = allQuestions(vis);
+    if (f) items = items.filter(({ q }) => (q.t + ' ' + q.d + ' ' + q.c.map(c => c.t + ' ' + c.h).join(' ')).toLowerCase().includes(f));
+    else if (S.pillar !== 'all') items = items.filter(({ p }) => pname(p) === S.pillar);
+    if (S.onlyOpen) items = items.filter(({ stem, q }) => riskOf(stem, q) === 'UNANSWERED');
+    // Order: by pillar then lens, or by lens then pillar.
+    const lensIdx = st => vis.indexOf(st), pIdx = p => names.indexOf(pname(p));
+    items.sort((x, y) => group === 'pillar'
+      ? pIdx(x.p) - pIdx(y.p) || lensIdx(x.stem) - lensIdx(y.stem)
+      : lensIdx(x.stem) - lensIdx(y.stem) || pIdx(x.p) - pIdx(y.p));
+    let last = null, cards = '';
+    for (const { stem, p, q } of items) {
+      const parts = group === 'pillar' ? [pname(p), multi ? shortName(stem) : null] : [shortName(stem), pname(p)];
+      const head = parts.filter(Boolean).join(' · ');
+      if (head !== last) { cards += `<h2>${esc(head)}</h2>`; last = head; }
+      cards += questionCard(stem, q);
+    }
+    const [doneAll, totalAll] = progressOf(S.lenses);
+    const lensChip = st => {
+      const [d, t] = progressOf([st]), on = vis.includes(st) && (S.show || []).length > 0;
+      return `<button class="chip lchip ${on ? 'on' : ''}" data-showlens="${st}" title="${esc(L[st].name)}">
+        ${esc(shortName(st))} <span class="cnt">${d}/${t}</span><span class="mini"><span style="width:${t ? 100 * d / t : 0}%"></span></span></button>`;
+    };
+    const allOn = !(S.show || []).length;
+    return `
+      <div class="noprint">
+        <div class="row small muted" style="justify-content:space-between"><span>${esc(S.name || 'Untitled review')}</span><span>${doneAll} / ${totalAll} answered</span></div>
+        <div class="bar" style="margin:6px 0 14px"><div style="width:${totalAll ? (100 * doneAll / totalAll) : 0}%"></div></div>
+        ${S.lenses.length > 1 ? `
+        <div class="small muted" style="margin-bottom:6px">Lenses · tap to focus on one or more</div>
+        <div class="chips"><button class="chip lchip ${allOn ? 'on' : ''}" data-showall>All <span class="cnt">${doneAll}/${totalAll}</span></button>${S.lenses.map(lensChip).join('')}</div>` : ''}
+        ${multi ? `<div class="row small muted" style="margin-top:10px">Group by
+          <span class="seg"><button data-group="pillar" class="${group === 'pillar' ? 'on' : ''}">Pillar</button><button data-group="lens" class="${group === 'lens' ? 'on' : ''}">Lens</button></span></div>` : ''}
+        <input type="text" id="filter" style="margin-top:10px" placeholder="Search questions, e.g. GxP" value="${esc(S.filter)}">
+        ${f ? `<p class="small muted">${items.length} questions match "${esc(S.filter)}" in the lenses shown.</p>` : `
+        <div class="chips" style="margin-top:10px">
+          <button class="chip ${S.pillar === 'all' ? 'on' : ''}" data-pillar="all">All pillars</button>
+          ${names.map(n => `<button class="chip ${S.pillar === n ? 'on' : ''}" data-pillar="${esc(n)}">${esc(n)} · ${allQuestions(vis).filter(({ p }) => pname(p) === n).length}</button>`).join('')}
+        </div>`}
+        <label class="choice small muted" style="margin-top:6px"><input type="checkbox" id="onlyOpen" ${S.onlyOpen ? 'checked' : ''}> Show only unanswered</label>
+      </div>
+      ${cards || '<p class="muted">Nothing to show here.</p>'}
+      <p class="row noprint"><button class="btn" data-go="3">See report →</button></p>`;
+  }
+
+  // ---------- roadmap + snapshots ----------
+  const QINDEX = {};
+  for (const stem of Object.keys(L)) for (const p of L[stem].pillars) for (const q of p.q) QINDEX[stem + '|' + q.id] = { stem, p, q };
+  // ---------- compound risks (Cloud Arch Riskmap rules, not AWS content) ----------
+  const QID = {};
+  for (const k in QINDEX) QID[QINDEX[k].q.id] = QINDEX[k];
+  const GAP = r => r === 'HIGH_RISK' || r === 'MEDIUM_RISK';
+
+  // ---------- workload chips -> lenses (chips are the single source of truth) ----------
+  const UCX = {}; DATA.useCases.forEach(u => { UCX[u.label] = u; });
+  function syncLenses() {
+    const out = [];
+    S.useCases.forEach(l => { const u = UCX[l]; if (u && !out.includes(u.lens)) out.push(u.lens); });
+    S.lenses = out; S.show = null;
+  }
+  function undoScope(u) { Object.entries(u.scope || {}).forEach(([k, v]) => { if (S.scope[k] === v) delete S.scope[k]; }); }
+  function toggleUseCase(label) {
+    const u = UCX[label]; if (!u) return;
+    if (S.useCases.includes(label)) {
+      S.useCases = S.useCases.filter(x => x !== label); undoScope(u);
+    } else {
+      if (u.group) S.useCases.filter(x => UCX[x] && UCX[x].group === u.group).forEach(x => { undoScope(UCX[x]); });
+      if (u.group) S.useCases = S.useCases.filter(x => !(UCX[x] && UCX[x].group === u.group));
+      S.useCases.push(label);
+      Object.entries(u.scope || {}).forEach(([k, v]) => { S.scope[k] = v; });
+    }
+    syncLenses();
+  }
+  function removeLens(stem) {
+    S.useCases.filter(l => UCX[l] && UCX[l].lens === stem).forEach(l => undoScope(UCX[l]));
+    S.useCases = S.useCases.filter(l => !(UCX[l] && UCX[l].lens === stem));
+    syncLenses();
+  }
+  // Older saves and imported files: keep their lenses by selecting the matching chip (scope answers are left as saved).
+  function migrate() {
+    S.scope = S.scope || {};
+    const keep = (S.useCases || []).filter(l => UCX[l]);
+    const covered = new Set(keep.map(l => UCX[l].lens));
+    (S.lenses || []).filter(st => L[st] && !covered.has(st)).forEach(st => {
+      const opts = DATA.useCases.filter(u => u.lens === st);
+      const pick = opts.find(u => u.scope && Object.entries(u.scope).every(([k, v]) => S.scope[k] === v)) || opts[0];
+      if (pick) {
+        keep.push(pick.label); covered.add(st);
+        Object.entries(pick.scope || {}).forEach(([k, v]) => { if (!(k in S.scope)) S.scope[k] = v; });
+      }
+    });
+    S.useCases = keep; syncLenses();
+  }
+  migrate();
+  const shortName = stem => L[stem].name.replace(/ Lens$/, '');
+  const withRisk = x => Object.assign({}, x, { k: akey(x.stem, x.q), risk: riskOf(x.stem, x.q) });
+  function groupState(ids) {
+    const qs = ids.map(id => QID[id]).filter(x => x && S.lenses.includes(x.stem)).map(withRisk);
+    if (!qs.length) return { state: 'none', qs };
+    const gaps = qs.filter(x => GAP(x.risk));
+    if (gaps.length) return { state: 'gap', qs, gaps, high: gaps.some(x => x.risk === 'HIGH_RISK') };
+    if (qs.some(x => x.risk === 'UNANSWERED')) return { state: 'open', qs };
+    return { state: 'clear', qs };
+  }
+  // Specific rule: flagged only when EVERY group has a high/medium question; any fully clear group means not flagged.
+  function comboEval(c) {
+    if (!c.needs.every(st => S.lenses.includes(st))) return null;
+    if (c.needsAny && !c.needsAny.some(st => S.lenses.includes(st))) return null;
+    if (c.scopeOff && S.scope[c.scopeOff] === 'no') {
+      const sc = DATA.scopes.find(x => x.id === c.scopeOff);
+      return { c, status: 'off', reason: sc ? sc.reason : c.scopeOff };
+    }
+    const gs = c.groups.map(([label, ids]) => Object.assign({ label }, groupState(ids)));
+    if (gs.some(g => g.state === 'none')) return null;
+    let status = 'open';
+    if (gs.every(g => g.state === 'gap')) status = 'flagged';
+    else if (gs.some(g => g.state === 'clear')) status = 'clear';
+    else if (gs.some(g => g.state === 'gap')) status = 'possible';
+    return { c, gs, status, level: status === 'flagged' ? (gs.every(g => g.high) ? 'high' : 'elevated') : null };
+  }
+  // General theme check: the same control theme has gaps in two or more of the selected lenses.
+  function themeEval(t) {
+    const per = S.lenses.map(stem => {
+      const qs = t.ids.map(id => QID[id]).filter(x => x && x.stem === stem).map(withRisk);
+      return { stem, qs, gaps: qs.filter(x => GAP(x.risk)), open: qs.some(x => x.risk === 'UNANSWERED') };
+    }).filter(x => x.qs.length);
+    if (per.length < 2) return null;
+    const withGap = per.filter(x => x.gaps.length);
+    if (withGap.length >= 2) {
+      const highs = per.filter(x => x.gaps.some(g => g.risk === 'HIGH_RISK')).length;
+      return { t, per, withGap, status: 'flagged', level: highs >= 2 ? 'high' : 'elevated' };
+    }
+    if (withGap.length === 1 && per.some(x => x !== withGap[0] && x.open)) return { t, per, withGap, status: 'possible' };
+    return { t, per, withGap, status: per.some(x => x.open) ? 'open' : 'clear' };
+  }
+  function compound() {
+    return { combos: (DATA.combos || []).map(comboEval).filter(Boolean), themes: (DATA.themes || []).map(themeEval).filter(Boolean) };
+  }
+  function compoundTags(cmp) {
+    const tags = {};
+    const add = (k, label) => { (tags[k] = tags[k] || []).includes(label) || tags[k].push(label); };
+    cmp.combos.filter(x => x.status === 'flagged').forEach(x => x.gs.forEach(g => g.gaps.forEach(q => add(q.k, x.c.id))));
+    cmp.themes.filter(x => x.status === 'flagged').forEach(x => x.withGap.forEach(l => l.gaps.forEach(q => add(q.k, x.t.name))));
+    return tags;
+  }
+  // ---------- charts ----------
+  const SEG_ORDER = ['HIGH_RISK', 'MEDIUM_RISK', 'NO_RISK', 'NA', 'UNANSWERED'];
+  const SEG_LABEL = { HIGH_RISK: 'High risk', MEDIUM_RISK: 'Medium risk', NO_RISK: 'No risk', NA: 'N/A or out of scope', UNANSWERED: 'Not answered' };
+  const segCounts = t => ({ HIGH_RISK: t.HIGH_RISK, MEDIUM_RISK: t.MEDIUM_RISK, NO_RISK: t.NO_RISK, NA: t.NA + t.OUT, UNANSWERED: t.UNANSWERED });
+  const segText = t => { const c = segCounts(t); return SEG_ORDER.filter(k => c[k]).map(k => `${c[k]} ${SEG_LABEL[k].toLowerCase()}`).join(', '); };
+  // Thin segmented bar: one whole split into risk levels. Figures sit beside it; tooltip adds detail, never gates it.
+  function segBar(t, ctx, dense) {
+    const c = segCounts(t), total = SEG_ORDER.reduce((n, k) => n + c[k], 0);
+    if (!total) return '';
+    return `<div class="segbar ${dense ? 'dense' : ''}" role="img" aria-label="${esc(ctx)}: ${esc(segText(t))}">${SEG_ORDER.filter(k => c[k]).map(k =>
+      `<span class="hit" style="flex:${c[k]} 1 0" data-tipv="${c[k]} of ${total} questions" data-tipl="${esc(SEG_LABEL[k] + ' · ' + ctx)}"><span class="fill f-${k}"></span></span>`).join('')}</div>`;
+  }
+  const segLegend = () => `<div class="legend">${SEG_ORDER.map(k => `<span><i class="f-${k}"></i>${SEG_LABEL[k]}</span>`).join('')}</div>`;
+  // Theme x lens grid: worst state per cell, with a letter so colour is never the only cue.
+  const CELL = { high: ['H', 'High risk'], med: ['M', 'Medium risk'], ok: ['✓', 'No gaps'], open: ['?', 'Not answered yet'], none: ['–', 'No questions on this theme'] };
+  function compoundMatrix(cmp) {
+    const rows = cmp.themes;
+    if (!rows.length) return '';
+    const cols = S.lenses.filter(st => rows.some(r => r.per.some(x => x.stem === st)));
+    const cellOf = (r, st) => {
+      const x = r.per.find(y => y.stem === st);
+      if (!x) return { k: 'none', tip: 'No questions on this theme in this lens' };
+      const n = rk => x.qs.filter(q => q.risk === rk).length;
+      const h = n('HIGH_RISK'), m = n('MEDIUM_RISK'), o = n('UNANSWERED');
+      const k = h ? 'high' : m ? 'med' : o ? 'open' : 'ok';
+      const parts = [h && `${h} high`, m && `${m} medium`, n('NO_RISK') && `${n('NO_RISK')} no risk`, (n('NA') + n('OUT')) && `${n('NA') + n('OUT')} N/A`, o && `${o} not answered`].filter(Boolean);
+      return { k, tip: `${parts.join(', ')} (of ${x.qs.length})` };
+    };
+    const flagTxt = r => r.status === 'flagged' ? `<small class="flag">${r.level === 'high' ? 'Compound: high' : 'Compound: elevated'}</small>`
+      : r.status === 'possible' ? '<small class="poss">Possible compound</small>' : '';
+    return `<p class="small" style="margin:14px 0 2px"><b>Where gaps line up</b> <span class="muted">· each row is a theme, each column a lens; worst answer shown</span></p>
+      <div class="legend">${['high', 'med', 'ok', 'open', 'none'].map(k => `<span><b class="cell c-${k}" style="min-height:18px;width:22px">${CELL[k][0]}</b>${CELL[k][1]}</span>`).join('')}</div>
+      <div class="matrix-wrap"><div class="matrix" style="grid-template-columns: minmax(118px, 1.6fr) repeat(${cols.length}, minmax(44px, 1fr))">
+        <div></div>${cols.map(st => `<div class="mh">${esc(shortName(st))}</div>`).join('')}
+        ${rows.map(r => `<div class="rh">${esc(r.t.name)}${flagTxt(r)}</div>${cols.map(st => { const c = cellOf(r, st);
+          return `<div class="cell c-${c.k}" tabindex="0" data-tipv="${esc(c.tip)}" data-tipl="${esc(shortName(st) + ' · ' + r.t.name)}" aria-label="${esc(shortName(st) + ', ' + r.t.name + ': ' + CELL[c.k][1] + '. ' + c.tip)}">${CELL[c.k][0]}</div>`; }).join('')}`).join('')}
+      </div></div>`;
+  }
+  function lensSummary(all) {
+    return `<div class="card">${S.lenses.map(st => { const t = tally(all.filter(x => x.stem === st));
+      return `<div class="lensbar"><div class="top"><b>${esc(shortName(st))}</b><span class="fig">${t.HIGH_RISK} high · ${t.MEDIUM_RISK} medium · ${t.NO_RISK} no risk · ${t.UNANSWERED} open</span></div>${segBar(t, shortName(st))}</div>`; }).join('')}</div>`;
+  }
+
+  const comboCoverage = () => [...new Set((DATA.combos || []).map(c =>
+    c.needs.map(shortName).concat(c.needsAny ? [c.needsAny.map(shortName).join(' or ')] : []).join(' + ')))];
+  const CMP_LABEL = { high: 'Compound: high', elevated: 'Compound: elevated', possible: 'Possible compound' };
+
+  function scopeText() {
+    return `
+      <p class="small"><b>What it does</b></p>
+      <ul class="small">
+        <li>Lets you answer AWS Well-Architected lens questions in your browser and scores each answer with the risk rules in AWS's own lens files.</li>
+        <li>Suggests lenses for your workload type, skips questions you scope out, and turns gaps into a roadmap.</li>
+        <li>Flags possible compound risks where gaps line up across the lenses you picked.</li>
+      </ul>
+      <p class="small"><b>What it does not do</b></p>
+      <ul class="small">
+        <li>It is not an AWS product and not the AWS Well-Architected Tool.</li>
+        <li>It is not a compliance, GxP, privacy, security or regulatory assessment, and its output is not validation evidence.</li>
+        <li>It does not inspect your systems or documents. Results reflect only your answers.</li>
+        <li>It does not use AI and sends nothing anywhere. Answers stay in this browser.</li>
+      </ul>
+      <p class="small"><b>About compound risks</b></p>
+      <ul class="small">
+        <li>Compound risk rules are written for Cloud Arch Riskmap, not by AWS. They never change the AWS risk counts.</li>
+        <li>Specific rules exist only for: ${comboCoverage().map(esc).join('; ')}. Every other combination uses the general theme check.</li>
+        <li>The theme check groups questions by keyword rules on their titles, reviewed by hand. Some questions may be missed or loosely grouped.</li>
+        <li>No flag does not mean no risk. Use flags as prompts for discussion with your security, quality and regulatory teams.</li>
+      </ul>`;
+  }
+
+  const planOf = (k, risk) => Object.assign({ when: risk === 'HIGH_RISK' ? 'now' : 'next', owner: '', effort: '' }, S.plan[k] || {});
+  function gaps() {
+    const tags = compoundTags(compound());
+    return allQuestions(S.lenses).map(x => Object.assign(x, { k: akey(x.stem, x.q), risk: riskOf(x.stem, x.q) }))
+      .filter(x => x.risk === 'HIGH_RISK' || x.risk === 'MEDIUM_RISK')
+      .map(x => {
+        const sel = new Set((S.answers[x.k] || {}).sel || []);
+        return Object.assign(x, { cmp: tags[x.k] || [], plan: planOf(x.k, x.risk), missing: x.q.c.filter(c => !isNone(c) && !sel.has(c.id)) });
+      })
+      .sort((a, b) => RANK[b.risk] - RANK[a.risk]);
+  }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = (S.name || 'lens-review').replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '-') + name; a.click();
+  }
+  function roadmapMarkdown() {
+    const g = gaps(), lines = [`# Roadmap: ${S.name || 'Untitled review'}`, '',
+      `Lenses: ${S.lenses.map(s => L[s].name).join(', ')}. Generated ${new Date().toLocaleDateString()} with Cloud Arch Riskmap.`,
+      'Risk levels come from the AWS lens rules. Compound flags are Cloud Arch Riskmap rules, not AWS content. Timing, owners and effort are the team\'s own estimates.',
+      'This is a self-assessment from the team\'s answers. It is not a compliance, GxP or regulatory assessment.', ''];
+    for (const [w, label] of WHEN) {
+      const items = g.filter(x => x.plan.when === w);
+      lines.push(`## ${label} (${items.length})`, '');
+      if (!items.length) lines.push('_Nothing here._', '');
+      for (const x of items) {
+        const meta = [RISK_LABEL[x.risk], x.plan.effort && 'effort ' + x.plan.effort, x.plan.owner && 'owner: ' + x.plan.owner, x.cmp.length && 'compound: ' + x.cmp.join(', ')].filter(Boolean).join(' · ');
+        lines.push(`- **${x.q.t}** (${L[x.stem].name}, ${x.p.name}, ${x.q.id}) · ${meta}`);
+        for (const c of x.missing) lines.push(`  - [ ] ${c.t}${c.u ? ` ([guidance](${c.u}))` : ''}`);
+      }
+      lines.push('');
+    }
+    return lines.join('\n');
+  }
+  function roadmapCSV() {
+    const cell = v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+    const rows = [['When', 'Risk', 'Lens', 'Pillar', 'Question ID', 'Question', 'Missing best practices', 'Owner', 'Effort', 'Compound flags (Cloud Arch Riskmap)', 'Guidance links']];
+    for (const x of gaps()) rows.push([WHEN.find(w => w[0] === x.plan.when)[1], RISK_LABEL[x.risk], L[x.stem].name, x.p.name, x.q.id, x.q.t,
+      x.missing.map(c => c.t).join('; '), x.plan.owner, x.plan.effort, x.cmp.join('; '), x.missing.map(c => c.u).filter(Boolean).join(' ')]);
+    return rows.map(r => r.map(cell).join(',')).join('\n');
+  }
+  function snapshotNow(label) {
+    const risks = {};
+    for (const { stem, q } of allQuestions(S.lenses)) { const r = riskOf(stem, q); if (r !== 'UNANSWERED') risks[akey(stem, q)] = r; }
+    S.snapshots.push({ at: new Date().toISOString(), label: label || 'Snapshot ' + (S.snapshots.length + 1), risks, tally: tally(allQuestions(S.lenses)) });
+  }
+  function compareView(snap, now) {
+    const delta = k => { const d = now[k] - (snap.tally[k] || 0); return d ? ` <span class="${(k === 'NO_RISK') === (d > 0) ? 'up' : 'down'}">(${d > 0 ? '+' : ''}${d})</span>` : ''; };
+    const better = [], worse = [];
+    for (const k of Object.keys(snap.risks)) {
+      const x = QINDEX[k]; if (!x || !S.lenses.includes(x.stem)) continue;
+      const before = snap.risks[k], after = riskOf(x.stem, x.q);
+      if (after === 'UNANSWERED') continue;
+      if (RANK[after] < RANK[before]) better.push([x, before, after]); else if (RANK[after] > RANK[before]) worse.push([x, before, after]);
+    }
+    const li = ([x, b, a]) => `<li>${esc(x.q.id)}: ${esc(x.q.t)} <span class="muted">(${RISK_LABEL[b]} → ${RISK_LABEL[a]})</span></li>`;
+    return `<div class="card"><b>Since "${esc(snap.label)}" (${new Date(snap.at).toLocaleDateString()})</b>
+      <table><tr><th></th><th class="n">Then</th><th class="n">Now</th></tr>
+      ${['HIGH_RISK', 'MEDIUM_RISK', 'NO_RISK'].map(k => `<tr><td>${RISK_LABEL[k]}</td><td class="n">${snap.tally[k] || 0}</td><td class="n">${now[k]}${delta(k)}</td></tr>`).join('')}</table>
+      ${better.length ? `<p class="small up" style="margin:10px 0 2px"><b>Improved (${better.length})</b></p><ul class="small">${better.map(li).join('')}</ul>` : ''}
+      ${worse.length ? `<p class="small down" style="margin:10px 0 2px"><b>Got worse (${worse.length})</b></p><ul class="small">${worse.map(li).join('')}</ul>` : ''}
+      ${!better.length && !worse.length ? '<p class="small muted">No risk changes on questions answered in both.</p>' : ''}</div>`;
+  }
+
+  function compoundSection(cmp) {
+    if (S.lenses.length < 2) return `<h2 style="margin-top:28px">Compound risks</h2>
+      <div class="note">Compound risks need at least two lenses. If this workload spans more than one domain (for example life sciences and GenAI), add those lenses in step 1.</div>`;
+    const qline = x => `<li>${esc(shortName(x.stem))} · ${esc(x.q.id)}: ${esc(x.q.t)} <span class="badge ${x.risk}">${RISK_LABEL[x.risk]}</span></li>`;
+    const badge = lv => `<span class="badge cmp-${lv}">${CMP_LABEL[lv]}</span>`;
+    const comboCard = x => `<div class="card"><div class="qhead"><div><div class="qid">Rule ${esc(x.c.id)} · ${esc(x.c.needs.map(shortName).concat(x.c.needsAny ? [x.c.needsAny.filter(st => S.lenses.includes(st)).map(shortName).join(' / ')] : []).join(' + '))}</div>
+        <b>${esc(x.c.title)}</b></div>${badge(x.status === 'flagged' ? x.level : 'possible')}</div>
+        <p class="small">${esc(x.c.why)}</p>
+        ${x.gs.map(g => `<p class="small" style="margin:8px 0 2px"><b>${esc(g.label)}</b>${g.state === 'gap' ? '' : g.state === 'open' ? ' <span class="muted">· needs answers: ' + g.qs.filter(q => q.risk === 'UNANSWERED').map(q => esc(q.q.id)).join(', ') + '</span>' : ''}</p>
+          ${g.state === 'gap' ? `<ul class="small">${g.gaps.map(qline).join('')}</ul>` : ''}`).join('')}
+      </div>`;
+    const comboWhy = x => x.status === 'off' ? `switched off because you said: ${esc(x.reason)}`
+      : x.status === 'clear' ? `not flagged: no gaps in "${esc(x.gs.find(g => g.state === 'clear').label)}"`
+      : 'not enough answers yet';
+    const themeCard = x => `<div class="card"><div class="qhead"><div><div class="qid">General theme check</div><b>${esc(x.t.name)}</b></div>${badge(x.status === 'flagged' ? x.level : 'possible')}</div>
+        <p class="small">${x.status === 'flagged'
+          ? `Gaps in this area appear in ${x.withGap.length} of your lenses. They describe one workload, so a weakness here can affect several parts of it at once, and fixing it under one lens does not cover the others.`
+          : `Gaps in this area appear in ${esc(shortName(x.withGap[0].stem))}. Other lenses have unanswered questions on the same theme, so this could become a compound risk.`}</p>
+        ${x.withGap.map(l => `<p class="small" style="margin:8px 0 2px"><b>${esc(shortName(l.stem))}</b></p><ul class="small">${l.gaps.map(qline).join('')}</ul>`).join('')}
+      </div>`;
+    const themeWhy = x => x.status === 'clear' ? (x.withGap.length ? 'gaps in one lens only' : 'no gaps') : 'not enough answers yet';
+    const fc = cmp.combos.filter(x => x.status === 'flagged').sort((a, b) => (b.level === 'high') - (a.level === 'high'));
+    const pc = cmp.combos.filter(x => x.status === 'possible');
+    const oc = cmp.combos.filter(x => !['flagged', 'possible'].includes(x.status));
+    const ft = cmp.themes.filter(x => x.status === 'flagged').sort((a, b) => (b.level === 'high') - (a.level === 'high'));
+    const pt = cmp.themes.filter(x => x.status === 'possible');
+    const ot = cmp.themes.filter(x => !['flagged', 'possible'].includes(x.status));
+    return `<h2 style="margin-top:28px">Compound risks</h2>
+      <div class="note">These flags come from Cloud Arch Riskmap rules, not from AWS. They look for gaps that line up across your lenses, use only your answers,
+        and never change the AWS counts above. No flag does not mean no risk. <a href="#limits">Scope and limits</a></div>
+      <p class="small muted">${fc.length + ft.length} flagged · ${pc.length + pt.length} possible</p>
+      ${compoundMatrix(cmp)}
+      <p class="small" style="margin:14px 0 4px"><b>Specific combination rules</b></p>
+      ${cmp.combos.length ? (fc.concat(pc).map(comboCard).join('') || '<p class="small muted">None flagged.</p>') +
+        (oc.length ? `<details><summary>${oc.length} other rule${oc.length > 1 ? 's' : ''} checked</summary><ul class="small muted">${oc.map(x => `<li>${esc(x.c.id)}: ${esc(x.c.title)} (${comboWhy(x)})</li>`).join('')}</ul></details>` : '')
+        : `<p class="small muted">No specific rules cover this combination of lenses yet. Rules exist for: ${comboCoverage().map(esc).join('; ')}. The general theme check below still applies.</p>`}
+      <p class="small" style="margin:18px 0 4px"><b>General theme check</b> <span class="muted">· works for any combination of lenses</span></p>
+      ${cmp.themes.length ? (ft.concat(pt).map(themeCard).join('') || '<p class="small muted">None flagged.</p>') +
+        (ot.length ? `<details><summary>${ot.length} other theme${ot.length > 1 ? 's' : ''} checked</summary><ul class="small muted">${ot.map(x => `<li>${esc(x.t.name)} (${themeWhy(x)})</li>`).join('')}</ul></details>` : '')
+        : '<p class="small muted">Your lenses share no tagged themes.</p>'}`;
+  }
+
+  function crossPillarTable() {
+    if (S.lenses.length < 2) return '';
+    const all = allQuestions(S.lenses);
+    return `<div class="card"><b>All lenses together</b>
+      <table><tr><th>Pillar</th><th class="n">High</th><th class="n">Med</th><th class="n">OK</th><th class="n">Open</th></tr>
+      ${pillarNames(S.lenses).map(n => { const x = tally(all.filter(({ p }) => pname(p) === n)); return `<tr><td>${esc(n)}${segBar(x, 'All lenses · ' + n, true)}</td><td class="n">${x.HIGH_RISK || ''}</td><td class="n">${x.MEDIUM_RISK || ''}</td><td class="n">${x.NO_RISK || ''}</td><td class="n muted">${x.UNANSWERED || ''}</td></tr>`; }).join('')}
+      </table></div>`;
+  }
+
+  function viewReport() {
+    const cmp = compound();
+    const all = allQuestions(S.lenses);
+    const t = tally(all);
+    const tile = (k, cls) => `<div class="tile ${cls}"><b>${t[k]}</b><span>${RISK_LABEL[k]}</span></div>`;
+    const lensTables = S.lenses.map(stem => `
+      <div class="card"><b>${esc(L[stem].name)}</b>
+        <table><tr><th>Pillar</th><th class="n">High</th><th class="n">Med</th><th class="n">OK</th><th class="n">Open</th></tr>
+        ${L[stem].pillars.map(p => { const x = tally(p.q.map(q => ({ stem, q }))); return `<tr><td>${esc(p.name)}${segBar(x, shortName(stem) + ' · ' + p.name, true)}</td><td class="n">${x.HIGH_RISK || ''}</td><td class="n">${x.MEDIUM_RISK || ''}</td><td class="n">${x.NO_RISK || ''}</td><td class="n muted">${x.UNANSWERED || ''}</td></tr>`; }).join('')}
+        </table></div>`).join('');
+    const g = gaps();
+    const item = x => `<div class="card"><div class="qhead"><div><div class="qid">${esc(L[x.stem].name)} · ${esc(x.p.name)} · ${esc(x.q.id)}</div><b>${esc(x.q.t)}</b></div><span class="badge ${x.risk}">${RISK_LABEL[x.risk]}</span></div>
+        <ul class="plan small">${x.missing.map(c => `<li>${c.u ? `<a href="${esc(c.u)}" target="_blank" rel="noopener">${esc(c.t)}</a>` : esc(c.t)}</li>`).join('')}</ul>
+        ${x.cmp.length ? `<div class="tagline">${x.cmp.map(c => `<span>Compound: ${esc(c)}</span>`).join('')}</div>` : ''}
+        <div class="ctl noprint">
+          <select data-plan="${esc(x.k)}" data-f="when" aria-label="When">${WHEN.map(([v, l]) => `<option value="${v}" ${x.plan.when === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <select data-plan="${esc(x.k)}" data-f="effort" aria-label="Effort">${[['', 'Effort?'], ['S', 'Small'], ['M', 'Medium'], ['L', 'Large']].map(([v, l]) => `<option value="${v}" ${x.plan.effort === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <input type="text" data-plan="${esc(x.k)}" data-f="owner" placeholder="Owner" value="${esc(x.plan.owner)}">
+        </div></div>`;
+    const roadmap = WHEN.map(([w, label]) => { const items = g.filter(x => x.plan.when === w); return `<h2>${label} <span class="muted small">· ${items.length}</span></h2>${items.map(item).join('') || '<p class="muted small">Nothing here.</p>'}`; }).join('');
+    const out = all.filter(({ stem, q }) => riskOf(stem, q) === 'OUT');
+    const snap = S.compare != null ? S.snapshots[S.compare] : null;
+    return `
+      <h2>${esc(S.name || 'Untitled review')}</h2>
+      <p class="muted small">${S.lenses.map(s => esc(L[s].name)).join(' · ')} · ${new Date().toLocaleDateString()}</p>
+      <div class="note">Self-assessment based only on your answers. Not an AWS product, and not a compliance, GxP or regulatory assessment. <a href="#limits">Scope and limits</a></div>
+      <div class="tiles">${tile('HIGH_RISK', 'HIGH_RISK')}${tile('MEDIUM_RISK', 'MEDIUM_RISK')}${tile('NO_RISK', 'NO_RISK')}${tile('NA', 'NA')}${tile('OUT', 'OUT')}${tile('UNANSWERED', 'UNANSWERED')}</div>
+      ${out.length ? `<details style="margin-top:8px"><summary>${out.length} question${out.length > 1 ? 's' : ''} skipped by scoping</summary>
+        <ul class="small muted">${out.map(({ stem, q }) => `<li>${esc(q.id)}: ${esc(q.t)} (${esc(scopeReason(stem, q))})</li>`).join('')}</ul></details>` : ''}
+      <h2 style="margin-top:22px">By lens</h2>${segLegend()}${lensSummary(all)}
+      ${compoundSection(cmp)}
+      <h2 style="margin-top:28px">By pillar</h2>${segLegend()}${crossPillarTable()}${lensTables}
+      <h2 style="margin-top:28px">Roadmap</h2>
+      <p class="muted small">Every best practice you haven't ticked yet. High risks start in Now and medium risks in Next; move them as you see fit.
+      Risk levels come from the AWS lens rules. A "Compound" tag means the item is part of a flagged compound risk (a Cloud Arch Riskmap rule) and may be worth doing sooner. Timing, effort and owners are your own call.</p>
+      ${g.length ? roadmap : '<p class="muted">No high or medium risks yet. Answer more questions to fill this in.</p>'}
+      <div class="row noprint" style="margin-top:14px">
+        <button class="btn ghost" id="mdOut" ${g.length ? '' : 'disabled'}>Roadmap as Markdown</button>
+        <button class="btn ghost" id="csvOut" ${g.length ? '' : 'disabled'}>Roadmap as CSV</button>
+      </div>
+      <div class="noprint">
+        <h2 style="margin-top:28px">Snapshots</h2>
+        <p class="muted small">Save today's results, then compare after you've made changes.</p>
+        <div class="row"><input type="text" id="snapLabel" class="grow" placeholder="Label, e.g. Before pilot"><button class="btn" id="snap">Save snapshot</button></div>
+        ${S.snapshots.map((s, i) => `<div class="card row" style="justify-content:space-between">
+          <span><b>${esc(s.label)}</b> <span class="muted small">· ${new Date(s.at).toLocaleDateString()} · ${s.tally.HIGH_RISK} high · ${s.tally.MEDIUM_RISK} medium</span></span>
+          <span class="row"><button class="linkbtn" data-cmp="${i}">${S.compare === i ? 'Hide' : 'Compare'}</button><button class="linkbtn" data-delsnap="${i}">Delete</button></span></div>`).join('')}
+        ${snap ? compareView(snap, t) : ''}
+      </div>
+      <h2 id="limits" style="margin-top:28px">Scope and limits</h2>
+      <div class="card">${scopeText()}</div>
+      <div class="row noprint" style="margin-top:24px">
+        <button class="btn" id="print">Print / save PDF</button>
+        <button class="btn ghost" id="export">Download answers</button>
+        <label class="btn ghost">Load answers<input type="file" id="import" accept=".json" hidden></label>
+        <button class="btn ghost" id="reset">Start over</button>
+      </div>`;
+  }
+
+  // ---------- events ----------
+  document.querySelector('nav').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    S.step = +b.dataset.step; render(); window.scrollTo(0, 0);
+  });
+  app.addEventListener('click', e => {
+    const el = e.target.closest('[data-showlens],[data-showall],[data-group]') || e.target;
+    if (el.dataset.showlens) {
+      // Toggle one lens in or out of focus. Nothing focused = all lenses shown.
+      const st = el.dataset.showlens, cur = (S.show || []).filter(x => S.lenses.includes(x));
+      S.show = cur.includes(st) ? cur.filter(x => x !== st) : cur.concat(st);
+      if (!S.show.length || S.show.length === S.lenses.length) S.show = null;
+      render(); return;
+    }
+    if (el.hasAttribute('data-showall')) { S.show = null; render(); return; }
+    if (el.dataset.group) { S.group = el.dataset.group; render(); return; }
+    if (el.dataset.uc) {
+      toggleUseCase(el.dataset.uc); rerenderKeepScroll();
+    } else if (el.dataset.rmlens) {
+      removeLens(el.dataset.rmlens); rerenderKeepScroll();
+    } else if (el.hasAttribute('data-clearuc')) {
+      S.useCases.forEach(l => UCX[l] && undoScope(UCX[l])); S.useCases = []; syncLenses(); rerenderKeepScroll();
+    } else if (el.id === 'start' || el.dataset.go) {
+      S.step = el.dataset.go ? +el.dataset.go : 2; render(); window.scrollTo(0, 0);
+    } else if (el.dataset.pillar) {
+      S.pillar = el.dataset.pillar; render();
+    } else if (el.hasAttribute('data-why')) {
+      const g = el.nextElementSibling; g.hidden = !g.hidden; el.textContent = g.hidden ? 'why?' : 'hide';
+    } else if (el.id === 'print') {
+      window.print();
+    } else if (el.id === 'export') {
+      const { name, lenses, useCases, answers, scope, override, plan, snapshots } = S;
+      download('.json', JSON.stringify({ app: 'cloud-arch-riskmap', v: 2, name, lenses, useCases, answers, scope, override, plan, snapshots }, null, 2), 'application/json');
+    } else if (el.dataset.scope) {
+      S.scope[el.dataset.scope] = el.dataset.v; if (!el.dataset.v) delete S.scope[el.dataset.scope]; rerenderKeepScroll();
+    } else if (el.dataset.override) {
+      S.override[el.dataset.override] = true; rerenderKeepScroll();
+    } else if (el.id === 'mdOut') {
+      download('-roadmap.md', roadmapMarkdown(), 'text/markdown');
+    } else if (el.id === 'csvOut') {
+      download('-roadmap.csv', roadmapCSV(), 'text/csv');
+    } else if (el.id === 'snap') {
+      snapshotNow(document.getElementById('snapLabel').value.trim()); S.compare = null; rerenderKeepScroll();
+    } else if (el.dataset.cmp) {
+      S.compare = S.compare === +el.dataset.cmp ? null : +el.dataset.cmp; rerenderKeepScroll();
+    } else if (el.dataset.delsnap) {
+      if (confirm('Delete this snapshot?')) { S.snapshots.splice(+el.dataset.delsnap, 1); S.compare = null; rerenderKeepScroll(); }
+    } else if (el.id === 'reset') {
+      if (confirm('Clear this review and start over?')) { S = fresh(); render(); }
+    }
+  });
+  app.addEventListener('change', e => {
+    const el = e.target;
+    if (el.dataset.lens) {
+      const s = el.dataset.lens;
+      S.lenses = el.checked ? S.lenses.concat(s) : S.lenses.filter(x => x !== s); S.show = null; render();
+    } else if (el.dataset.c) {
+      const stem = el.dataset.stem, qid = el.dataset.q, cid = el.dataset.c;
+      const q = L[stem].pillars.flatMap(p => p.q).find(x => x.id === qid);
+      const k = stem + '|' + qid, a = S.answers[k] || { sel: [], na: false };
+      const none = cid.endsWith('_no') || cid.endsWith('__none');
+      if (el.checked) a.sel = none ? [cid] : a.sel.filter(x => !x.endsWith('_no') && !x.endsWith('__none')).concat(cid);
+      else a.sel = a.sel.filter(x => x !== cid);
+      if (a.sel.length || a.na) S.answers[k] = a; else delete S.answers[k];
+      rerenderKeepScroll();
+    } else if (el.hasAttribute('data-na')) {
+      const k = el.dataset.stem + '|' + el.dataset.q;
+      if (el.checked) S.answers[k] = { sel: [], na: true }; else delete S.answers[k];
+      rerenderKeepScroll();
+    } else if (el.dataset.plan && el.tagName === 'SELECT') {
+      const k = el.dataset.plan, x = QINDEX[k];
+      S.plan[k] = Object.assign(planOf(k, riskOf(x.stem, x.q)), { [el.dataset.f]: el.value }); rerenderKeepScroll();
+    } else if (el.id === 'onlyOpen') {
+      S.onlyOpen = el.checked; render();
+    } else if (el.id === 'import') {
+      const file = el.files[0]; if (!file) return;
+      file.text().then(txt => {
+        try {
+          const d = JSON.parse(txt);
+          if (d.app !== 'cloud-arch-riskmap' && d.app !== 'lens-lite') throw new Error('not a Cloud Arch Riskmap file');
+          S = Object.assign(fresh(), { name: d.name || '', lenses: (d.lenses || []).filter(s => L[s]), useCases: d.useCases || [], answers: d.answers || {},
+            scope: d.scope || {}, override: d.override || {}, plan: d.plan || {}, snapshots: d.snapshots || [], step: 3 });
+          migrate(); render();
+        } catch (err) { alert('Could not load that file: ' + err.message); }
+      });
+    }
+  });
+  app.addEventListener('input', e => {
+    if (e.target.id === 'name') { S.name = e.target.value; save(); }
+    if (e.target.dataset.plan && e.target.tagName === 'INPUT') {
+      const k = e.target.dataset.plan, x = QINDEX[k];
+      S.plan[k] = Object.assign(planOf(k, riskOf(x.stem, x.q)), { owner: e.target.value }); save();
+    }
+    if (e.target.id === 'filter') {
+      S.filter = e.target.value; const pos = e.target.selectionStart; render();
+      const f = document.getElementById('filter'); f.focus(); f.setSelectionRange(pos, pos);
+    }
+  });
+  // One tooltip for bars and grid cells: value first, label second. Hover, focus or tap.
+  const tip = document.getElementById('tip');
+  function showTip(el) {
+    tip.textContent = '';
+    const v = document.createElement('strong'); v.textContent = el.dataset.tipv;
+    const l = document.createElement('span'); l.textContent = el.dataset.tipl;
+    tip.append(v, l); tip.style.display = 'block';
+    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+    tip.style.top = (r.top - h - 8 < 8 ? r.bottom + 8 : r.top - h - 8) + 'px';
+  }
+  const hideTip = () => { tip.style.display = 'none'; };
+  app.addEventListener('pointerover', e => { const el = e.target.closest('[data-tipv]'); if (el) showTip(el); });
+  app.addEventListener('pointerout', e => { if (e.target.closest('[data-tipv]')) hideTip(); });
+  app.addEventListener('focusin', e => { const el = e.target.closest('[data-tipv]'); if (el) showTip(el); });
+  app.addEventListener('focusout', hideTip);
+  window.addEventListener('scroll', hideTip, { passive: true });
+  function rerenderKeepScroll() { const y = window.scrollY; render(); window.scrollTo(0, y); }
+
+  render();
+})();
+</script>
+</body>
+</html>
