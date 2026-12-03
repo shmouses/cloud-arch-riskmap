@@ -181,8 +181,30 @@
   const fresh = () => ({ step: 1, name: '', useCases: [], lenses: [], answers: {}, cur: null, pillar: 'all', filter: '', onlyOpen: false,
                          scope: {}, override: {}, plan: {}, snapshots: [], compare: null, show: null, group: 'pillar' });
   let S = fresh();
-  try { const saved = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY)); if (saved) S = Object.assign(fresh(), saved); } catch (e) {}
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+  // Answers live only in this browser. "Remember" on: kept on this device (localStorage).
+  // "Remember" off: kept only until the tab is closed (sessionStorage), for shared computers.
+  const PREF_KEY = 'cloud-arch-riskmap-remember';
+  let remember = true;
+  try { remember = localStorage.getItem(PREF_KEY) !== '0'; } catch (e) {}
+  const store = () => (remember ? localStorage : sessionStorage);
+  let restoredAt = null;
+  try {
+    const saved = JSON.parse(store().getItem(KEY) || (remember ? localStorage.getItem(OLD_KEY) : null));
+    if (saved) {
+      S = Object.assign(fresh(), saved);
+      if (Object.keys(S.answers || {}).length || (S.useCases || []).length) restoredAt = S.updated || 0;
+    }
+  } catch (e) {}
+  const save = () => { S.updated = Date.now(); try { store().setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+  function setRemember(on) {
+    remember = on;
+    try {
+      localStorage.setItem(PREF_KEY, on ? '1' : '0');
+      if (on) sessionStorage.removeItem(KEY); else { localStorage.removeItem(KEY); localStorage.removeItem(OLD_KEY); }
+    } catch (e) {}
+    save();
+  }
+  function startNew() { S = fresh(); restoredAt = null; try { store().removeItem(KEY); localStorage.removeItem(OLD_KEY); } catch (e) {} render(); window.scrollTo(0, 0); }
 
   // ---------- helpers ----------
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -292,11 +314,15 @@
       ${scopes.length ? `<p class="muted small">Optional. These follow the lenses you picked. Each "No" skips only the questions listed under it, and you can still answer any of them later. "Not sure" skips nothing.</p>` : ''}
       ${byLens.map(([stem, list]) => `<div class="card"><div class="qid">${esc(L[stem].name)}</div>${list.map(scopeRow).join('')}</div>`).join('')}` : '';
     return `
+      ${restoredAt !== null ? `<div class="note" style="margin-top:0;border-style:solid">You're continuing a review saved in this browser${restoredAt ? ' on ' + esc(new Date(restoredAt).toLocaleString()) : ''}.
+        Only this browser on this device can see it. <button class="linkbtn" data-startnew>Start a new review</button></div>` : ''}
       <div class="note" style="margin-top:0"><b>What this is:</b> a free, unofficial self-assessment using AWS Well-Architected lens questions, scored with AWS's own risk rules.
         <b>What it isn't:</b> an AWS product or a compliance, GxP or regulatory assessment.
         <details style="margin-top:6px"><summary>Full scope and limits</summary>${scopeText()}</details></div>
       <h2>What are you reviewing?</h2>
       <input type="text" id="name" placeholder="Workload name, e.g. Clinical trial document search" value="${esc(S.name)}">
+      <label class="choice small muted" style="margin-top:6px"><input type="checkbox" id="remember" ${remember ? 'checked' : ''}>
+        Remember my answers on this device <span class="muted">(turn off on shared computers: answers then clear when you close the tab)</span></label>
       <h2>What kind of workload is it?</h2>
       <p class="muted small">Pick all that apply. Each choice adds one lens; tap again to remove it.${S.useCases.length ? ' <button class="linkbtn" data-clearuc>Clear all</button>' : ''}</p>
       ${sections.map(sec => `<div class="qid" style="margin:12px 0 6px">${esc(sec)}</div><div class="chips">${DATA.useCases.filter(u => u.section === sec).map(chipHtml).join('')}</div>`).join('')}
@@ -551,7 +577,8 @@
         <li>It is not an AWS product and not the AWS Well-Architected Tool.</li>
         <li>It is not a compliance, GxP, privacy, security or regulatory assessment, and its output is not validation evidence.</li>
         <li>It does not inspect your systems or documents. Results reflect only your answers.</li>
-        <li>It does not use AI and sends nothing anywhere. Answers stay in this browser.</li>
+        <li>It does not use AI and sends nothing anywhere. Answers stay in this browser on this device, so other visitors never see them.
+          Anyone using the same browser profile can, so on a shared computer turn off "Remember my answers on this device" or use "Start a new review".</li>
       </ul>
       <p class="small"><b>About compound risks</b></p>
       <ul class="small">
@@ -751,6 +778,7 @@
       render(); return;
     }
     if (el.hasAttribute('data-showall')) { S.show = null; render(); return; }
+    if (el.hasAttribute('data-startnew')) { startNew(); return; }
     if (el.dataset.group) { S.group = el.dataset.group; render(); return; }
     if (el.dataset.uc) {
       toggleUseCase(el.dataset.uc); rerenderKeepScroll();
@@ -785,7 +813,7 @@
     } else if (el.dataset.delsnap) {
       if (confirm('Delete this snapshot?')) { S.snapshots.splice(+el.dataset.delsnap, 1); S.compare = null; rerenderKeepScroll(); }
     } else if (el.id === 'reset') {
-      if (confirm('Clear this review and start over?')) { S = fresh(); render(); }
+      if (confirm('Clear this review and start over?')) startNew();
     }
   });
   app.addEventListener('change', e => {
@@ -809,6 +837,8 @@
     } else if (el.dataset.plan && el.tagName === 'SELECT') {
       const k = el.dataset.plan, x = QINDEX[k];
       S.plan[k] = Object.assign(planOf(k, riskOf(x.stem, x.q)), { [el.dataset.f]: el.value }); rerenderKeepScroll();
+    } else if (el.id === 'remember') {
+      setRemember(el.checked);
     } else if (el.id === 'onlyOpen') {
       S.onlyOpen = el.checked; render();
     } else if (el.id === 'import') {
